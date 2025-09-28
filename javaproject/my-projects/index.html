@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <link rel="stylesheet" href="style2.css">
+    <style>
+        body {
+	margin: 0;
+	overflow: hidden;
+	background: linear-gradient(to bottom, #0d0d0d, #4b0082);
+	font-family: "Arial", sans-serif;
+}
+
+.container {
+	display: flex;
+	height: 100vh;
+	width: 100vw;
+}
+
+.fish-tank {
+	cursor: none;
+	position: relative;
+	width: 80%;
+	height: 100%;
+	overflow: hidden;
+	background: linear-gradient(to bottom, #0d0d0d, #4b0082);
+}
+#score-wrapper {
+	width: 20%;
+	position: relative;
+	top: 0;
+	left: 0;
+	color: #ff4500;
+	font-size: 24px;
+	padding: 20px;
+	background: rgba(0, 0, 0, 0.7);
+
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-start;
+	align-items: flex-start;
+	backdrop-filter: blur(8px);
+}
+
+#score {
+	font-weight: bold;
+	text-shadow: 1px 1px 5px rgba(255, 165, 0, 0.8);
+	margin-bottom: 10px;
+}
+
+.target-display {
+	width: 100%;
+}
+
+#target-display {
+	margin-top: 10px;
+	border-top: 1px solid #ff4500;
+	padding-top: 10px;
+	color: #ffd700;
+	text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.target-display input[type="range"] {
+	width: 100%;
+	margin-top: 5px;
+}
+
+.fish-section {
+	position: absolute;
+	border-radius: 40%;
+	box-shadow: 0px 0px 15px rgba(255, 165, 0, 0.8);
+	transition: transform 0.1s ease-out;
+}
+
+.obstacle,
+.bonus {
+	position: absolute;
+	width: 30px;
+	height: 30px;
+	font-size: 30px;
+}
+
+@keyframes shake {
+	0% {
+		transform: translate(0) scale(1);
+		box-shadow: inset 0 0 100px rgba(255, 140, 0, 0.7);
+	}
+	50% {
+		transform: translate(-5px, 0) scale(1.05);
+	}
+	100% {
+		transform: translate(0) scale(1);
+	}
+}
+
+.fish-tank.shake {
+	animation: shake 0.3s ease;
+}
+
+.congrats-message {
+	position: fixed;
+	top: 50%;
+	left: 40%;
+	transform: translate(-50%, -50%);
+	font-size: 3rem;
+	color: gold;
+	text-align: center;
+	background-color: rgb(0 0 0 / 80%);
+	padding: 20px;
+	border-radius: 10px;
+	box-shadow: 0 0 15px rgba(0, 0, 0, 0.3);
+}
+
+    </style>
+    
+</head>
+
+<body>
+   <div class="container">
+	<div id="fish-tank" class="fish-tank"></div>
+	<div id="score-wrapper">
+		<div id="score">Score: 0</div>
+		<div id="target-display" class="target-display"></div>
+
+	</div>
+</div>
+<script>
+   let bonusTarget = {
+	"🎃": 0,
+	"🍬": 0,
+	"🍫": 0,
+	"🧁": 0,
+	"🍭": 0,
+	"🍡": 0
+};
+const targetGoal = 1;
+const targetDisplay = document.getElementById("target-display");
+
+function updateTargetDisplay() {
+	targetDisplay.innerHTML = "";
+	for (const emoji in bonusTarget) {
+		const currentCount = bonusTarget[emoji];
+
+		const sliderHTML = `
+            <div style="margin: 10px 0;">
+                <span>${emoji}: ${currentCount} / ${targetGoal}</span>
+                <input type="range" min="0" max="${targetGoal}" value="${currentCount}" disabled />
+            </div>
+        `;
+
+		targetDisplay.innerHTML += sliderHTML;
+	}
+}
+
+function checkBonusCollisions() {
+	const playerRect = playerFish.sections[0].element.getBoundingClientRect();
+	bonuses.forEach((bonus, index) => {
+		const bonusRect = bonus.getBoundingClientRect();
+		if (isColliding(playerRect, bonusRect)) {
+			score += 10;
+			scoreElement.textContent = `Score: ${score}`;
+			bonusTarget[bonus.textContent] += 1;
+			updateTargetDisplay();
+			bonus.remove();
+			bonuses.splice(index, 1);
+			createBonus(); 
+
+			if (checkCompletion()) {
+				displayCongratulations(); 
+			}
+		}
+	});
+}
+
+function checkCompletion() {
+	for (const emoji in bonusTarget) {
+		if (bonusTarget[emoji] < targetGoal) {
+			return false;
+		}
+	}
+	return true; 
+}
+function displayCongratulations() {
+	fishTank.innerHTML = "";
+
+	const congratsMessage = document.createElement("div");
+	congratsMessage.classList.add("congrats-message");
+	congratsMessage.innerText =
+		"🎉 Congratulations! You collected all the candies! 🎉";
+
+	document.body.appendChild(congratsMessage);
+}
+
+updateTargetDisplay();
+
+
+const numFish = 10;
+let fishes = [];
+let obstacles = [];
+let bonuses = [];
+const fishTank = document.querySelector(".fish-tank");
+const scoreElement = document.getElementById("score");
+let score = 0;
+
+let tankWidth = fishTank.offsetWidth;
+let tankHeight = fishTank.offsetHeight;
+
+const bonusEmojis = ["🎃", "🍬", "🍫", "🧁", "🍭", "🍡"];
+
+class PlayerFish {
+	constructor(size = 25, speed = 10) {
+		this.sections = [];
+		this.size = size;
+		this.speed = speed;
+		this.direction = 0;
+		this.parentElement = this.createParentDiv("player-1");
+		this.createFish("gold", 10); 
+	}
+
+	createParentDiv(className) {
+		const parentDiv = document.createElement("div");
+		parentDiv.classList.add(className); 
+		fishTank.appendChild(parentDiv); 
+		return parentDiv;
+	}
+
+	createFish(color, numSections) {
+		for (let i = 0; i < numSections; i++) {
+			const section = document.createElement("div");
+			section.classList.add("fish-section"); 
+			let size = this.size * (1 - i / numSections);
+			section.style.width = `${size}px`;
+			section.style.height = `${size}px`;
+			section.style.backgroundColor = color;
+			section.id = `player-section-${i}`;
+
+			this.parentElement.appendChild(section); 
+			this.sections.push({
+				element: section,
+				x: tankWidth / 2, 
+				y: tankHeight / 2,
+				size: size,
+				angle: 0
+			});
+		}
+	}
+
+	move() {
+		const playerHead = this.sections[0];
+		const dx = mouseX - playerHead.x;
+		const dy = mouseY - playerHead.y;
+		const angle = Math.atan2(dy, dx);
+		const distance = Math.sqrt(dx * dx + dy * dy);
+		const moveStep = Math.min(this.speed, distance);
+
+		playerHead.x += moveStep * Math.cos(angle);
+		playerHead.y += moveStep * Math.sin(angle);
+		this.updateSections();
+	}
+
+	updateSections() {
+		for (let j = 1; j < this.sections.length; j++) {
+			let prev = this.sections[j - 1];
+			let current = this.sections[j];
+			let dx = prev.x - current.x;
+			let dy = prev.y - current.y;
+			let angle = Math.atan2(dy, dx);
+
+			current.x = prev.x - Math.cos(angle) * current.size * 0.9;
+			current.y = prev.y - Math.sin(angle) * current.size * 0.9;
+
+			current.element.style.transform = `translate(${current.x}px, ${current.y}px) rotate(${angle}rad)`;
+		}
+
+		this.sections[0].element.style.transform = `translate(${this.sections[0].x}px, ${this.sections[0].y}px)`;
+	}
+}
+
+class EnemyFish {
+	constructor(index) {
+		this.sections = [];
+		this.size = 15; 
+		this.speed = getRandomSpeed();
+		this.direction = getRandomDirection();
+		this.parentElement = this.createParentDiv(`enemy-${index}`); 
+		this.createFish(getRandomColor(), index); 
+	}
+
+	createParentDiv(className) {
+		const parentDiv = document.createElement("div");
+		parentDiv.classList.add(className); 
+		fishTank.appendChild(parentDiv); 
+		return parentDiv;
+	}
+
+	createFish(color, index) {
+		const numSections = 10;
+		for (let i = 0; i < numSections; i++) {
+			const section = document.createElement("div");
+			section.classList.add("fish-section"); 
+			let size = this.size * (1 - i / numSections);
+			section.style.width = `${size}px`;
+			section.style.height = `${size}px`;
+			section.style.backgroundColor = color;
+
+			this.parentElement.appendChild(section); 
+			this.sections.push({
+				element: section,
+				x: Math.random() * (tankWidth - size),
+				y: Math.random() * (tankHeight - size),
+				size: size,
+				angle: 0
+			});
+		}
+	}
+	move() {
+		let dx = this.speed * Math.cos(this.direction);
+		let dy = this.speed * Math.sin(this.direction);
+		this.sections[0].x += dx;
+		this.sections[0].y += dy;
+
+		if (this.sections[0].x < 0 || this.sections[0].x > tankWidth) {
+			this.direction = Math.PI - this.direction;
+		}
+		if (this.sections[0].y < 0 || this.sections[0].y > tankHeight) {
+			this.direction = -this.direction;
+		}
+
+		this.updateSections();
+
+		if (Math.random() > 0.98) {
+			this.direction += ((Math.random() - 0.5) * Math.PI) / 4;
+		}
+	}
+
+	updateSections() {
+		for (let j = 1; j < this.sections.length; j++) {
+			let prev = this.sections[j - 1];
+			let current = this.sections[j];
+			let dx = prev.x - current.x;
+			let dy = prev.y - current.y;
+			let angle = Math.atan2(dy, dx);
+
+			current.x = prev.x - Math.cos(angle) * current.size * 0.9;
+			current.y = prev.y - Math.sin(angle) * current.size * 0.9;
+
+			current.element.style.transform = `translate(${current.x}px, ${current.y}px) rotate(${angle}rad)`;
+		}
+
+		this.sections[0].element.style.transform = `translate(${this.sections[0].x}px, ${this.sections[0].y}px)`;
+	}
+}
+
+function getRandomSpeed() {
+	return 0 + Math.random() * 1;
+}
+
+function getRandomDirection() {
+	return Math.random() * 2 * Math.PI;
+}
+
+function getRandomColor() {
+	const neonColors = ["#8A2BE2"];
+
+	return neonColors[Math.floor(Math.random() * neonColors.length)];
+}
+
+let mouseMoving = false;
+let mouseX = tankWidth / 2,
+	mouseY = tankHeight / 2;
+window.addEventListener("mousemove", (e) => {
+	mouseMoving = true;
+	const bounds = fishTank.getBoundingClientRect();
+	mouseX = e.clientX - bounds.left; 
+	mouseY = e.clientY - bounds.top;
+});
+
+const playerFish = new PlayerFish(); 
+for (let i = 0; i < numFish; i++) {
+	fishes.push(new EnemyFish(i + 1)); 
+}
+
+function animateFishTank() {
+	if (mouseMoving) {
+		playerFish.move(); 
+	}
+
+	for (let fish of fishes) {
+		fish.move(); 
+	}
+
+	if (checkCollisions()) {
+		resetGame();
+	}
+
+	checkBonusCollisions();
+	checkObstacleCount(); 
+
+	requestAnimationFrame(animateFishTank);
+}
+
+function checkObstacleCount() {
+	const maxObstacles = 5;
+	if (obstacles.length < maxObstacles) {
+		createObstacle(); 
+    }
+}
+
+function checkCollisions() {
+	for (let obstacle of obstacles) {
+		const obstacleRect = obstacle.getBoundingClientRect();
+		const playerRect = playerFish.sections[0].element.getBoundingClientRect();
+		if (isColliding(playerRect, obstacleRect)) {
+			return true;
+		}
+	}
+
+	for (let fish of fishes) {
+		const enemyRect = fish.sections[0].element.getBoundingClientRect();
+		const playerRect = playerFish.sections[0].element.getBoundingClientRect();
+		if (isColliding(playerRect, enemyRect)) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+function isColliding(rect1, rect2) {
+	return !(
+		rect1.right < rect2.left ||
+		rect1.left > rect2.right ||
+		rect1.bottom < rect2.top ||
+		rect1.top > rect2.bottom
+	);
+}
+
+function resetGame() {
+	
+	score = 0;
+	scoreElement.textContent = `Score: ${score}`;
+
+	
+	for (let emoji in bonusTarget) {
+		bonusTarget[emoji] = 0;
+	}
+
+	
+	updateTargetDisplay();
+
+	
+	fishTank.classList.add("shake");
+
+	setTimeout(() => {
+		fishTank.classList.remove("shake");
+	}, 500); 
+}
+
+function createObstacle() {
+	const obstacle = document.createElement("div");
+	obstacle.classList.add("obstacle");
+	obstacle.textContent = "🧟‍♂️"; 
+	obstacle.style.left = `${Math.random() * tankWidth}px`;
+	obstacle.style.top = `${Math.random() * tankHeight}px`;
+
+	fishTank.appendChild(obstacle);
+	obstacles.push(obstacle);
+}
+
+function createBonus() {
+	const bonus = document.createElement("div");
+	bonus.classList.add("bonus");
+	bonus.textContent =
+		bonusEmojis[Math.floor(Math.random() * bonusEmojis.length)];
+	bonus.style.left = `${Math.random() * tankWidth}px`;
+	bonus.style.top = `${Math.random() * tankHeight}px`;
+
+	fishTank.appendChild(bonus);
+	bonuses.push(bonus);
+}
+
+function removeRandomObstacle() {
+	if (obstacles.length > 0) {
+		const randomIndex = Math.floor(Math.random() * obstacles.length);
+		const obstacleToRemove = obstacles[randomIndex];
+
+		obstacleToRemove.remove(); 
+		obstacles.splice(randomIndex, 1); 
+	}
+}
+
+setInterval(createObstacle, 10000);
+setInterval(createBonus, 5000);
+setInterval(removeRandomObstacle, 5000);
+
+animateFishTank();
+</script>
+
+</body>
+</html>
